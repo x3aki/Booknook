@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Mein Bücherregal</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef2ef;--card:#fff;--fg:#17231d;--acc:#1f6b4a}
+@media(prefers-color-scheme:dark){:root{--bg:#101713;--card:#1a241e;--fg:#e6eee9;--acc:#2f8a62}}
+*{box-sizing:border-box}body{margin:0 auto;max-width:560px;padding:16px;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif}
+h1{font:700 1.8rem Georgia,serif}
+input,button{font:inherit;width:100%;padding:11px;margin-bottom:8px;border-radius:8px;border:1px solid #889;background:var(--card);color:var(--fg)}
+button{background:var(--acc);color:#fff;border:0;font-weight:600}
+.b{display:flex;gap:12px;background:var(--card);padding:10px;border-radius:6px;margin-bottom:8px}
+.b img{width:48px;align-self:flex-start}.b div{flex:1;min-width:0}.b button{width:auto;padding:4px 10px;margin:6px 0 0}
+</style></head><body>
+<h1>Mein Bücherregal</h1>
+<button id="scan">Barcode scannen</button>
+<div id="reader"></div>
+<input id="isbn" placeholder="ISBN eintippen, dann Enter" aria-label="ISBN" enterkeyhint="go">
+<p id="m" role="status"></p>
+<input id="q" type="search" placeholder="Suchen" aria-label="Suchen">
+<div id="l"></div>
+<button id="exp">Sicherung als Datei speichern</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),msg=t=>$('m').textContent=t;
+let books=[];try{books=JSON.parse(localStorage.getItem('books'))||[]}catch(e){}
+function save(){try{localStorage.setItem('books',JSON.stringify(books))}catch(e){msg('Speichern nicht möglich.')}render()}
+function el(t,x){const e=document.createElement(t);if(x)e.textContent=x;return e}
+function render(){const q=$('q').value.toLowerCase();$('l').replaceChildren();
+books.filter(b=>(b.t+b.a+b.i).toLowerCase().includes(q)).forEach(b=>{const r=el('div'),d=el('div');r.className='b';
+if(b.c){const i=el('img');i.src=b.c;i.alt='';r.append(i)}
+const x=el('button','Löschen');x.onclick=()=>{if(confirm('„'+b.t+'“ löschen?')){books=books.filter(o=>o!==b);save()}};
+d.append(el('strong',b.t),el('div',b.a),el('small','ISBN '+b.i),el('br'),x);r.append(d);$('l').append(r)})}
+async function add(raw){const i=raw.replace(/[^0-9Xx]/g,'');
+if(i.length!==10&&i.length!==13)return msg('Das ist keine ISBN.');
+if(books.some(b=>b.i===i))return msg('Schon im Regal.');
+msg('Suche bei Open Library …');
+try{const res=await fetch('https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=ISBN:'+i);
+if(!res.ok)throw 0;let d=(await res.json())['ISBN:'+i];
+if(!d){const t=prompt('Nicht gefunden. Titel eingeben:');if(!t)return msg('Nicht gespeichert.');d={title:t}}
+if(books.some(b=>b.i===i))return;
+books.unshift({i,t:d.title,a:(d.authors||[]).map(a=>a.name).join(', '),c:d.cover&&d.cover.small});
+msg('Gespeichert: '+d.title);$('isbn').value='';save()}catch(e){msg('Open Library nicht erreichbar.')}}
+let sc;
+$('scan').onclick=async()=>{
+if(sc){const s=sc;sc=null;await s.stop().catch(()=>{});s.clear();$('scan').textContent='Barcode scannen';return}
+try{sc=new Html5Qrcode('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.EAN_13]});
+$('scan').textContent='Scanner schließen';
+await sc.start({facingMode:'environment'},{fps:10,qrbox:{width:260,height:120}},c=>{if(/^97[89]/.test(c)){$('scan').click();add(c)}})}
+catch(e){sc=null;$('scan').textContent='Barcode scannen';msg('Kamera nicht verfügbar.')}};
+$('isbn').onkeydown=e=>{if(e.key==='Enter')add($('isbn').value)};
+$('q').oninput=render;
+$('exp').onclick=()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(books)],{type:'application/json'}));a.download='buecher.json';a.click()};
+render();
+</script></body></html>
